@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#eef3f8">
 
-<title>作業実績 QR読み取り v4</title>
+<title>作業実績 QR読み取り v4.1</title>
 
 <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
 
@@ -58,6 +58,15 @@ h2 {
     overflow: hidden;
 }
 
+/* 映像の左右反転（表示のみ。QRの認識処理には影響しない） */
+#reader.mirror-off video {
+    transform: none !important;
+}
+
+#reader.mirror-on video {
+    transform: scaleX(-1) !important;
+}
+
 button {
     padding: 12px 16px;
     margin: 5px;
@@ -102,6 +111,13 @@ select:focus-visible {
     padding: 12px;
     margin-top: 6px;
     font-size: 16px;
+}
+
+.hint {
+    font-size: 12px;
+    color: #64748b;
+    margin-top: 4px;
+    font-weight: normal;
 }
 
 #status {
@@ -165,31 +181,31 @@ select:focus-visible {
 
 <div class="container">
 
-<h2>作業実績 QR読み取り v4</h2>
+<h2>作業実績 QR読み取り v4.1</h2>
 
 <div class="work-box">
     <div class="work-label">現在の作業</div>
     <div class="work-name" id="workName">検品</div>
 </div>
 
-<div id="reader"></div>
+<div id="reader" class="mirror-off"></div>
 
 <div>
-    <button id="startButton" onclick="startCamera()">
+    <button id="startButton" type="button" onclick="startCamera()">
         カメラ開始
     </button>
 
-    <button class="secondary" onclick="stopCamera()">
+    <button type="button" class="secondary" onclick="stopCamera()">
         停止
     </button>
 </div>
 
 <div>
-    <button class="secondary" onclick="toggleSettings()">
+    <button type="button" class="secondary" onclick="toggleSettings()">
         設定
     </button>
 
-    <button class="secondary" onclick="testSound()">
+    <button type="button" class="secondary" onclick="testSound()">
         テスト音 ♪
     </button>
 </div>
@@ -201,10 +217,10 @@ select:focus-visible {
 <div class="data-box">
     <div>端末内の未送信データ</div>
     <div class="count" id="unsentCount">0</div>
-    <button class="secondary" onclick="showHistory()">
+    <button type="button" class="secondary" onclick="showHistory()">
         保存履歴を確認
     </button>
-    <button class="secondary" onclick="exportCSV()">
+    <button type="button" class="secondary" onclick="exportCSV()">
         CSV出力
     </button>
     <div id="history"></div>
@@ -214,12 +230,12 @@ select:focus-visible {
 
 <h3>端末設定（試作版）</h3>
 
-<label>拠点</label>
+<label for="baseSelect">拠点</label>
 <select id="baseSelect">
     <option value="YAO">八尾物流センター</option>
 </select>
 
-<label>作業区分</label>
+<label for="workSelect">作業区分</label>
 <select id="workSelect">
     <option value="001">グランド作業</option>
     <option value="002">入庫</option>
@@ -230,24 +246,35 @@ select:focus-visible {
     <option value="999">休憩・終了</option>
 </select>
 
-<label>使用カメラ</label>
+<label for="cameraSelect">使用カメラ</label>
 <select id="cameraSelect">
     <option value="environment">背面カメラ</option>
     <option value="user">前面カメラ</option>
 </select>
 
-<button class="secondary" onclick="loadCameras()">
+<button type="button" class="secondary" onclick="loadCameras()">
     カメラ一覧取得
 </button>
 
-<label>読み取りモード</label>
+<label for="mirrorSelect">
+    映像表示
+    <div class="hint">
+        画面上の見え方だけを変更します。QRの読み取り処理には影響しません。
+    </div>
+</label>
+<select id="mirrorSelect">
+    <option value="normal">通常（反転なし）</option>
+    <option value="mirror">左右反転</option>
+</select>
+
+<label for="modeSelect">読み取りモード</label>
 <select id="modeSelect">
     <option value="standard">標準</option>
     <option value="fast">高速</option>
     <option value="quality">高精細</option>
 </select>
 
-<label>通知音量</label>
+<label for="volumeSelect">通知音量</label>
 <select id="volumeSelect">
     <option value="off">消音</option>
     <option value="low">小</option>
@@ -255,14 +282,16 @@ select:focus-visible {
     <option value="high">大</option>
 </select>
 
-<button onclick="saveSettings()">設定保存</button>
+<div style="text-align:center;margin-top:20px;">
+    <button type="button" onclick="saveSettings()">設定保存</button>
+</div>
 
 </div>
 
 <div class="footer">
     同一社員番号は5秒間再読み取りを無視します。
     <br>
-    ※v4は端末内保存の検証版です。
+    ※v4.1は端末内保存の検証版です。
     <br>
     GASへの自動送信はまだ行いません。
 </div>
@@ -332,6 +361,7 @@ let workCode = "005";
 let cameraMode = "environment";
 let scanMode = "standard";
 let volumeMode = "medium";
+let mirrorMode = "normal";
 
 let terminalId = "";
 
@@ -346,6 +376,22 @@ function el(id) {
 
 function setStatus(message) {
     el("status").textContent = message;
+}
+
+
+// =====================================
+// 映像の左右反転（表示のみ）
+// =====================================
+
+function applyMirror() {
+
+    const reader = el("reader");
+
+    reader.classList.remove("mirror-on", "mirror-off");
+
+    reader.classList.add(
+        mirrorMode === "mirror" ? "mirror-on" : "mirror-off"
+    );
 }
 
 
@@ -380,11 +426,19 @@ function loadSettings() {
 
             const data = JSON.parse(saved);
 
-            baseCode = data.base || baseCode;
-            workCode = data.work || workCode;
-            cameraMode = data.camera || cameraMode;
-            scanMode = data.mode || scanMode;
-            volumeMode = data.volume || volumeMode;
+            if (data.base) baseCode = data.base;
+            if (WORK_MASTER[data.work]) workCode = data.work;
+            if (data.camera) cameraMode = data.camera;
+            if (MODE_CONFIG[data.mode]) scanMode = data.mode;
+
+            if (["off", "low", "medium", "high"]
+                .includes(data.volume)) {
+                volumeMode = data.volume;
+            }
+
+            if (["normal", "mirror"].includes(data.mirror)) {
+                mirrorMode = data.mirror;
+            }
         }
 
     } catch (error) {
@@ -395,6 +449,7 @@ function loadSettings() {
     el("workSelect").value = workCode;
     el("modeSelect").value = scanMode;
     el("volumeSelect").value = volumeMode;
+    el("mirrorSelect").value = mirrorMode;
 
     el("workName").textContent =
         WORK_MASTER[workCode] || "未設定";
@@ -409,6 +464,8 @@ function loadSettings() {
     }
 
     el("cameraSelect").value = cameraMode;
+
+    applyMirror();
 }
 
 
@@ -736,8 +793,24 @@ function playSuccessSound() {
 }
 
 function testSound() {
+
     prepareAudio();
-    playSuccessSound();
+
+    // 音声の有効化直後は状態が変わるまで少し待つ
+    setTimeout(() => {
+
+        if (volumeMode === "off") {
+            setStatus("通知音量が「消音」になっています");
+            return;
+        }
+
+        playSuccessSound();
+
+        setStatus(
+            "テスト音を再生しました。聞こえない場合は音量・マナーモードを確認してください"
+        );
+
+    }, 100);
 }
 
 
@@ -899,6 +972,8 @@ async function startCamera() {
 
         cameraRunning = true;
 
+        applyMirror();
+
         setStatus("QR読み取り待機中");
 
     } catch (error) {
@@ -996,6 +1071,7 @@ async function saveSettings() {
     cameraMode = el("cameraSelect").value;
     scanMode = el("modeSelect").value;
     volumeMode = el("volumeSelect").value;
+    mirrorMode = el("mirrorSelect").value;
 
     try {
 
@@ -1006,12 +1082,15 @@ async function saveSettings() {
                 work: workCode,
                 camera: cameraMode,
                 mode: scanMode,
-                volume: volumeMode
+                volume: volumeMode,
+                mirror: mirrorMode
             })
         );
 
         el("workName").textContent =
             WORK_MASTER[workCode];
+
+        applyMirror();
 
         toggleSettings();
 
@@ -1023,6 +1102,7 @@ async function saveSettings() {
 
     } catch (error) {
 
+        console.error(error);
         setStatus("設定保存エラー");
     }
 }
@@ -1060,6 +1140,10 @@ async function showHistory() {
 
             history.appendChild(div);
         });
+
+        if (records.length === 0) {
+            history.textContent = "保存データはありません";
+        }
 
     } catch (error) {
 
