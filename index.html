@@ -5,11 +5,12 @@
 <meta name="viewport"
       content="width=device-width, initial-scale=1.0">
 
-<title>作業実績 QR読み取り v4</title>
+<title>作業実績 QR読み取り v3.1</title>
 
 <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
 
 <style>
+
 * {
     box-sizing: border-box;
 }
@@ -58,9 +59,17 @@ h2 {
     overflow: hidden;
 }
 
-/* カメラ映像のみ左右反転 */
-#reader.mirror video {
+/*
+ * 左右反転
+ * video要素だけを反転する。
+ * QR認識用の画像処理には影響させない。
+ */
+#reader.mirror-on video {
     transform: scaleX(-1) !important;
+}
+
+#reader.mirror-off video {
+    transform: none !important;
 }
 
 button {
@@ -145,6 +154,7 @@ select:focus-visible {
     font-size: 13px;
     color: #64748b;
 }
+
 </style>
 </head>
 
@@ -152,17 +162,18 @@ select:focus-visible {
 
 <div class="container">
 
-<h2>作業実績 QR読み取り v4</h2>
+<h2>作業実績 QR読み取り v3.1</h2>
 
 <div class="work-box">
     <div class="work-label">現在の作業</div>
     <div class="work-name" id="workName">検品</div>
 </div>
 
-<div id="reader"></div>
+<div id="reader" class="mirror-off"></div>
 
 <div>
-    <button id="startButton" onclick="startCamera()">
+    <button id="startButton"
+            onclick="startCamera()">
         カメラ開始
     </button>
 
@@ -185,7 +196,9 @@ select:focus-visible {
     </button>
 </div>
 
-<div id="status" role="status" aria-live="polite">
+<div id="status"
+     role="status"
+     aria-live="polite">
     カメラを開始してください
 </div>
 
@@ -194,6 +207,7 @@ select:focus-visible {
 <h3>端末設定</h3>
 
 <label for="workSelect">作業区分</label>
+
 <select id="workSelect">
     <option>グランド作業</option>
     <option>入庫</option>
@@ -205,6 +219,7 @@ select:focus-visible {
 </select>
 
 <label for="cameraSelect">使用カメラ</label>
+
 <select id="cameraSelect">
     <option value="environment">
         背面カメラ（標準）
@@ -219,13 +234,17 @@ select:focus-visible {
     利用可能なカメラを取得
 </button>
 
+<!-- 左右反転設定 -->
+
 <label for="mirrorSelect">カメラ映像の左右反転</label>
+
 <select id="mirrorSelect">
-    <option value="normal">通常表示</option>
-    <option value="mirror">左右反転表示</option>
+    <option value="off">OFF（通常表示）</option>
+    <option value="on">ON（左右反転）</option>
 </select>
 
 <label for="modeSelect">読み取りモード</label>
+
 <select id="modeSelect">
     <option value="standard">標準</option>
     <option value="fast">高速</option>
@@ -233,6 +252,7 @@ select:focus-visible {
 </select>
 
 <label for="volumeSelect">通知音量</label>
+
 <select id="volumeSelect">
     <option value="off">消音</option>
     <option value="low">小</option>
@@ -247,27 +267,29 @@ select:focus-visible {
 </div>
 
 <div class="test-box">
-    <h3>読み取り性能テスト</h3>
 
-    <p>
-        有効読み取り回数：
-        <strong id="scanCount">0</strong> 回
-    </p>
+<h3>読み取り性能テスト</h3>
 
-    <p>
-        平均読み取り間隔：
-        <strong id="averageTime">未測定</strong>
-    </p>
+<p>
+    有効読み取り回数：
+    <strong id="scanCount">0</strong> 回
+</p>
 
-    <button class="secondary"
-            onclick="resetTest()">
-        測定リセット
-    </button>
+<p>
+    平均読み取り間隔：
+    <strong id="averageTime">未測定</strong>
+</p>
 
-    <p style="font-size:12px;">
-        ※連続した有効読み取りの時間差です。
-        QR認識速度そのものではありません。
-    </p>
+<button class="secondary"
+        onclick="resetTest()">
+    測定リセット
+</button>
+
+<p style="font-size:12px;">
+    ※読み取り間隔は連続した有効認識の時間差です。
+    QRをかざしてから認識するまでの時間ではありません。
+</p>
+
 </div>
 
 </div>
@@ -289,13 +311,14 @@ select:focus-visible {
 </div>
 
 <script>
+
 "use strict";
 
 // =====================================
 // 基本設定
 // =====================================
 
-const STORAGE_KEY = "workRecordSettingsV4";
+const STORAGE_KEY = "workRecordSettingsV3";
 
 const WORK_NAMES = [
     "グランド作業",
@@ -329,7 +352,6 @@ const MODE_CONFIG = {
         width: 1920,
         height: 1080
     }
-
 };
 
 let scanner = null;
@@ -340,16 +362,45 @@ let audioContext = null;
 
 let workName = "検品";
 let cameraMode = "environment";
-let mirrorMode = "normal";
 let scanMode = "standard";
 let volumeMode = "medium";
+
+// 追加：左右反転設定
+let mirrorMode = "off";
 
 let lastRead = new Map();
 let scanTimes = [];
 let successTimer = null;
 
 function setStatus(message) {
-    document.getElementById("status").textContent = message;
+
+    document.getElementById("status").textContent =
+        message;
+}
+
+
+// =====================================
+// 左右反転処理
+// =====================================
+
+function applyMirror() {
+
+    const reader = document.getElementById("reader");
+
+    reader.classList.remove(
+        "mirror-on",
+        "mirror-off"
+    );
+
+    if (mirrorMode === "on") {
+
+        reader.classList.add("mirror-on");
+
+    } else {
+
+        reader.classList.add("mirror-off");
+
+    }
 }
 
 
@@ -375,22 +426,25 @@ function loadSettings() {
                 cameraMode = data.camera;
             }
 
-            if (["normal", "mirror"].includes(data.mirror)) {
-                mirrorMode = data.mirror;
-            }
-
             if (MODE_CONFIG[data.mode]) {
                 scanMode = data.mode;
             }
 
             if (["off", "low", "medium", "high"]
                 .includes(data.volume)) {
+
                 volumeMode = data.volume;
             }
 
+            if (data.mirror === "on" ||
+                data.mirror === "off") {
+
+                mirrorMode = data.mirror;
+            }
         }
 
     } catch (error) {
+
         console.error("設定読み込みエラー", error);
     }
 
@@ -400,640 +454,19 @@ function loadSettings() {
     document.getElementById("workSelect").value =
         workName;
 
-    document.getElementById("mirrorSelect").value =
-        mirrorMode;
-
     document.getElementById("modeSelect").value =
         scanMode;
 
     document.getElementById("volumeSelect").value =
         volumeMode;
 
-    const select =
+    document.getElementById("mirrorSelect").value =
+        mirrorMode;
+
+    const cameraSelect =
         document.getElementById("cameraSelect");
 
-    if (![...select.options]
+    if (![...cameraSelect.options]
         .some(option => option.value === cameraMode)) {
 
-        const option = document.createElement("option");
-
-        option.value = cameraMode;
-        option.textContent = "保存済みカメラ";
-
-        select.appendChild(option);
-    }
-
-    select.value = cameraMode;
-
-    applyMirror();
-}
-
-
-// =====================================
-// 左右反転表示
-// =====================================
-
-function applyMirror() {
-
-    const reader = document.getElementById("reader");
-
-    if (mirrorMode === "mirror") {
-        reader.classList.add("mirror");
-    } else {
-        reader.classList.remove("mirror");
-    }
-
-}
-
-
-// =====================================
-// カメラ一覧取得
-// =====================================
-
-async function loadCameras() {
-
-    if (cameraRunning || cameraBusy) {
-        setStatus("カメラを停止してから取得してください");
-        return;
-    }
-
-    try {
-
-        const stream =
-            await navigator.mediaDevices.getUserMedia({
-                video: true,
-                audio: false
-            });
-
-        stream.getTracks().forEach(track => track.stop());
-
-        const devices =
-            await navigator.mediaDevices.enumerateDevices();
-
-        const cameras = devices.filter(
-            device => device.kind === "videoinput"
-        );
-
-        const select =
-            document.getElementById("cameraSelect");
-
-        select.innerHTML = "";
-
-        [
-            ["environment", "背面カメラ（標準）"],
-            ["user", "前面カメラ"]
-        ].forEach(([value, label]) => {
-
-            const option = document.createElement("option");
-
-            option.value = value;
-            option.textContent = label;
-
-            select.appendChild(option);
-        });
-
-        cameras.forEach((camera, index) => {
-
-            if (!camera.deviceId) return;
-
-            const option = document.createElement("option");
-
-            option.value = "device:" + camera.deviceId;
-
-            option.textContent =
-                camera.label || `カメラ ${index + 1}`;
-
-            select.appendChild(option);
-        });
-
-        if ([...select.options]
-            .some(option => option.value === cameraMode)) {
-
-            select.value = cameraMode;
-
-        } else {
-
-            select.value = "environment";
-
-        }
-
-        setStatus(
-            cameras.length + "個のカメラを検出しました"
-        );
-
-    } catch (error) {
-
-        console.error(error);
-
-        setStatus(
-            "カメラ一覧取得エラー：" + error.message
-        );
-    }
-
-}
-
-
-// =====================================
-// 音声処理
-// =====================================
-
-function prepareAudio() {
-
-    try {
-
-        if (!audioContext) {
-
-            const AudioClass =
-                window.AudioContext ||
-                window.webkitAudioContext;
-
-            audioContext = new AudioClass();
-        }
-
-        if (audioContext.state === "suspended") {
-            audioContext.resume().catch(console.error);
-        }
-
-    } catch (error) {
-        console.error("音声初期化エラー", error);
-    }
-
-}
-
-function playSuccessSound() {
-
-    if (volumeMode === "off") return;
-
-    if (!audioContext ||
-        audioContext.state !== "running") {
-        return;
-    }
-
-    const volumes = {
-        low: 0.10,
-        medium: 0.24,
-        high: 0.42
-    };
-
-    const volume = volumes[volumeMode];
-
-    const now = audioContext.currentTime + 0.01;
-
-    [
-        { frequency: 880, delay: 0 },
-        { frequency: 1175, delay: 0.18 }
-    ].forEach(note => {
-
-        const oscillator =
-            audioContext.createOscillator();
-
-        const gain =
-            audioContext.createGain();
-
-        oscillator.type = "sine";
-
-        oscillator.frequency.value = note.frequency;
-
-        const start = now + note.delay;
-
-        gain.gain.setValueAtTime(0.001, start);
-
-        gain.gain.linearRampToValueAtTime(
-            volume,
-            start + 0.02
-        );
-
-        gain.gain.exponentialRampToValueAtTime(
-            0.001,
-            start + 0.16
-        );
-
-        oscillator.connect(gain);
-        gain.connect(audioContext.destination);
-
-        oscillator.start(start);
-        oscillator.stop(start + 0.17);
-
-    });
-
-}
-
-function testSound() {
-
-    prepareAudio();
-
-    playSuccessSound();
-
-    setStatus("テスト音を再生しました");
-}
-
-
-// =====================================
-// QR読み取り成功
-// =====================================
-
-function onScanSuccess(decodedText) {
-
-    const employeeId = decodedText.trim();
-
-    if (!/^\d{5}$/.test(employeeId)) {
-        setStatus("社員番号は5桁の数字で指定してください");
-        return;
-    }
-
-    const now = Date.now();
-
-    // 5秒を経過した履歴を削除
-    for (const [id, time] of lastRead.entries()) {
-
-        if (now - time >= 5000) {
-            lastRead.delete(id);
-        }
-    }
-
-    // 同一社員番号の重複防止
-    if (lastRead.has(employeeId)) {
-        return;
-    }
-
-    lastRead.set(employeeId, now);
-
-    playSuccessSound();
-
-    showSuccess(employeeId);
-
-    recordTestTime(now);
-}
-
-
-// =====================================
-// 成功画面
-// =====================================
-
-function showSuccess(employeeId) {
-
-    const screen =
-        document.getElementById("successScreen");
-
-    document.getElementById("successEmployee")
-        .textContent = "社員番号：" + employeeId;
-
-    screen.style.display = "flex";
-
-    setStatus("読み取り成功：" + employeeId);
-
-    if (successTimer) {
-        clearTimeout(successTimer);
-    }
-
-    successTimer = setTimeout(() => {
-        screen.style.display = "none";
-    }, 1000);
-
-}
-
-
-// =====================================
-// 読み取り性能テスト
-// =====================================
-
-function recordTestTime(now) {
-
-    scanTimes.push(now);
-
-    document.getElementById("scanCount")
-        .textContent = scanTimes.length;
-
-    if (scanTimes.length >= 2) {
-
-        const intervals = [];
-
-        for (let i = 1; i < scanTimes.length; i++) {
-
-            intervals.push(
-                scanTimes[i] - scanTimes[i - 1]
-            );
-        }
-
-        const average =
-            intervals.reduce((a, b) => a + b, 0) /
-            intervals.length;
-
-        document.getElementById("averageTime")
-            .textContent =
-            (average / 1000).toFixed(2) + "秒";
-    }
-
-}
-
-function resetTest() {
-
-    scanTimes = [];
-    lastRead.clear();
-
-    document.getElementById("scanCount")
-        .textContent = "0";
-
-    document.getElementById("averageTime")
-        .textContent = "未測定";
-
-    setStatus("測定をリセットしました");
-}
-
-
-// =====================================
-// カメラ開始
-// =====================================
-
-async function startCamera() {
-
-    if (cameraRunning || cameraBusy) return;
-
-    prepareAudio();
-
-    if (typeof Html5Qrcode === "undefined") {
-        setStatus("QR読み取りライブラリを読み込めません");
-        return;
-    }
-
-    cameraBusy = true;
-
-    document.getElementById("startButton")
-        .disabled = true;
-
-    const mode =
-        MODE_CONFIG[scanMode] ||
-        MODE_CONFIG.standard;
-
-    const cameraConfig =
-        cameraMode.startsWith("device:")
-        ? cameraMode.substring(7)
-        : { facingMode: cameraMode };
-
-    try {
-
-        scanner = new Html5Qrcode(
-            "reader",
-            {
-                verbose: false,
-                formatsToSupport: [
-                    Html5QrcodeSupportedFormats.QR_CODE
-                ]
-            }
-        );
-
-        const config = {
-
-            fps: mode.fps,
-
-            qrbox: function(viewWidth, viewHeight) {
-
-                const size = Math.max(
-                    100,
-                    Math.min(
-                        mode.qrSize,
-                        viewWidth - 20,
-                        viewHeight - 20
-                    )
-                );
-
-                return {
-                    width: size,
-                    height: size
-                };
-            },
-
-            videoConstraints: {
-                width: { ideal: mode.width },
-                height: { ideal: mode.height }
-            }
-
-        };
-
-        await scanner.start(
-            cameraConfig,
-            config,
-            onScanSuccess,
-            () => {}
-        );
-
-        cameraRunning = true;
-
-        applyMirror();
-
-        setStatus(
-            "QR読み取り待機中：" + scanMode
-        );
-
-    } catch (error) {
-
-        console.error(error);
-
-        try {
-
-            if (scanner) {
-
-                try {
-                    await scanner.stop();
-                } catch (_) {}
-
-                try {
-                    scanner.clear();
-                } catch (_) {}
-            }
-
-            scanner = new Html5Qrcode(
-                "reader",
-                {
-                    verbose: false,
-                    formatsToSupport: [
-                        Html5QrcodeSupportedFormats.QR_CODE
-                    ]
-                }
-            );
-
-            await scanner.start(
-                cameraConfig,
-                {
-                    fps: 10,
-                    qrbox: 180
-                },
-                onScanSuccess,
-                () => {}
-            );
-
-            cameraRunning = true;
-
-            applyMirror();
-
-            setStatus(
-                "標準設定でQR読み取り待機中"
-            );
-
-        } catch (retryError) {
-
-            console.error(retryError);
-
-            setStatus(
-                "カメラ起動エラー：" +
-                retryError.message
-            );
-
-            scanner = null;
-        }
-
-    } finally {
-
-        cameraBusy = false;
-
-        document.getElementById("startButton")
-            .disabled = cameraRunning;
-    }
-
-}
-
-
-// =====================================
-// カメラ停止
-// =====================================
-
-async function stopCamera() {
-
-    if (!scanner || !cameraRunning || cameraBusy) {
-        return;
-    }
-
-    cameraBusy = true;
-
-    try {
-
-        await scanner.stop();
-        scanner.clear();
-
-        cameraRunning = false;
-        scanner = null;
-
-        setStatus("カメラ停止中");
-
-    } catch (error) {
-
-        console.error(error);
-
-        setStatus(
-            "カメラ停止エラー：" +
-            error.message
-        );
-
-    } finally {
-
-        cameraBusy = false;
-
-        document.getElementById("startButton")
-            .disabled = cameraRunning;
-    }
-
-}
-
-
-// =====================================
-// 設定画面
-// =====================================
-
-function toggleSettings() {
-
-    const settings =
-        document.getElementById("settings");
-
-    settings.style.display =
-        settings.style.display === "block"
-        ? "none"
-        : "block";
-}
-
-
-// =====================================
-// 設定保存
-// =====================================
-
-async function saveSettings() {
-
-    if (cameraBusy) return;
-
-    const wasRunning = cameraRunning;
-
-    if (wasRunning) {
-
-        await stopCamera();
-
-        if (cameraRunning) {
-            setStatus("カメラ停止に失敗しました");
-            return;
-        }
-    }
-
-    workName =
-        document.getElementById("workSelect").value;
-
-    cameraMode =
-        document.getElementById("cameraSelect").value;
-
-    mirrorMode =
-        document.getElementById("mirrorSelect").value;
-
-    scanMode =
-        document.getElementById("modeSelect").value;
-
-    volumeMode =
-        document.getElementById("volumeSelect").value;
-
-    try {
-
-        localStorage.setItem(
-            STORAGE_KEY,
-            JSON.stringify({
-                work: workName,
-                camera: cameraMode,
-                mirror: mirrorMode,
-                mode: scanMode,
-                volume: volumeMode
-            })
-        );
-
-    } catch (error) {
-
-        setStatus("設定保存エラー：" + error.message);
-        return;
-    }
-
-    document.getElementById("workName")
-        .textContent = workName;
-
-    applyMirror();
-
-    toggleSettings();
-
-    setStatus("設定を保存しました");
-
-    if (wasRunning) {
-        await startCamera();
-    }
-
-}
-
-
-// =====================================
-// 初期化
-// =====================================
-
-window.addEventListener("load", () => {
-
-    loadSettings();
-
-    document.getElementById("startButton")
-        .disabled = false;
-
-});
-</script>
-
-</body>
-</html>
+        const option = document.createElement("
